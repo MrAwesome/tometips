@@ -2,24 +2,39 @@ SHELL := /bin/bash
 
 LUA := luajit
 
+# The bundled Handlebars runtime is 4.0.6, so use a matching compiler.
+HANDLEBARS ?= npx --yes -p handlebars@4.0.6 handlebars
+
 TOME_GIT_URL := http://git.net-core.org/tome/t-engine4.git
 
-RELEASE_VERSIONS := 1.4.9 1.5.9 1.6.0
+# Use an existing checkout if one is available next to this repository;
+# otherwise clone the upstream repository.
+TOME_SRC ?= $(firstword $(wildcard ../t-engine4) t-engine4)
+export TOME_SRC
+
+RELEASE_VERSIONS := 1.4.9 1.5.9 1.6.0 1.7.6
 VERSIONS := $(RELEASE_VERSIONS)
 
 # GitHub Pages output
 PAGES_OUTPUT = ../tometips.github.io
 
-all: t-engine4 img html/js/templates.js html/js/partials.js json recent
+all: $(TOME_SRC) img html/js/templates.js html/js/partials.js json recent
 
 json:
 	$(LUA) spoilers.lua $(LUA)
 
+# Generate spoilers for one version, e.g. "make json-1.7.6".
+json-%: % html/js/templates.js html/js/partials.js
+	scripts/link-local-dlc.sh
+	$(LUA) class_spoilers.lua $*
+	$(LUA) race_spoilers.lua $*
+	$(LUA) talent_spoilers.lua $*
+
 html/js/partials.js: html/js/partials/*.handlebars
-	handlebars --min --partial html/js/partials > $@
+	$(HANDLEBARS) --min --partial html/js/partials > $@
 
 html/js/templates.js: html/js/templates/*.handlebars
-	handlebars --min html/js/templates > $@
+	$(HANDLEBARS) --min html/js/templates > $@
 
 # "make clean" support.  To avoid creating spurious changes, this does not
 # delete images.
@@ -41,7 +56,7 @@ changes.mk: Makefile scripts/make-changes-mk.sh
 -include changes.mk
 
 # Convert and publish images.
-img: t-engine4 dlc
+img: $(TOME_SRC) dlc
 	scripts/prepare-img.sh
 
 # Pretty-prints each of the JSON files.
@@ -49,12 +64,12 @@ pretty: html/data/$(VERSION)
 	for file in $$(find html -name '*.json'); do python -mjson.tool $$file > $$file.tmp && mv $$file.tmp $$file; done
 
 # git shortcuts to automate maintenance of the local source tree
-t-engine4:
-	git clone $(TOME_GIT_URL)
+$(TOME_SRC):
+	git clone $(TOME_GIT_URL) $(TOME_SRC)
 
 # git shortcut - git pull
 pull:
-	cd t-engine4 && \
+	cd $(TOME_SRC) && \
 		git remote set-url origin $(TOME_GIT_URL) && \
 		git checkout master && \
 		git pull
@@ -69,6 +84,7 @@ $(RELEASE_VERSIONS):
 	scripts/copy-tag-src.sh $@
 
 dlc: $(VERSIONS)
+	scripts/link-local-dlc.sh
 	touch dlc
 
 .PHONY: clean pretty img pull publish

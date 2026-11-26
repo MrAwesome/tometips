@@ -1,6 +1,12 @@
 tip = tip or {}
 tip.version = arg[1]
 package.path = package.path..(';%s/?.lua;./%s/thirdparty/?.lua'):format(tip.version, tip.version)
+
+-- LuaSocket is only needed for online features, which we don't use.
+package.loaded.socket = package.loaded.socket or {}
+package.loaded["socket.http"] = package.loaded["socket.http"] or {}
+package.loaded["socket.url"] = package.loaded["socket.url"] or {}
+
 require 'versions'
 
 tip.outputDir = function()
@@ -49,6 +55,7 @@ fs = {
 rng = {
     percent = function(chance) tip.util.logError('bad function rng.percent called') return false end,
     avg = function(min, max, size) tip.util.logError('bad function rng.avg called') return (min + max) / 2 end,
+    float = function(min, max) return (min + max) / 2 end,
 }
 
 game = {
@@ -68,6 +75,10 @@ game = {
         known_tinkers = {},
     },
 }
+
+function game:isCampaign(id)
+    return id == "Maj'Eyal"
+end
 
 profile = {
     mod = {
@@ -91,7 +102,12 @@ if not tip.git_tag then
 end
 
 local old_loadfile = loadfile
+local extra_load_prefixes = {}
 loadfile = function(file)
+    for _, prefix in ipairs(extra_load_prefixes) do
+        local f, err = old_loadfile(prefix .. file)
+        if f then return f end
+    end
     return old_loadfile(tip.version .. file)
 end
 
@@ -106,6 +122,10 @@ local old_dofile = dofile
 dofile = function(file)
     return old_dofile(tip.version .. file)
 end
+
+-- Newer versions expect the I18N helpers to be available before game data
+-- is loaded.
+require 'engine.I18N'
 
 require 'engine.dialogs.Chat'
 
@@ -155,6 +175,8 @@ resolvers = {
     attachtinkerbirth = function() end,
     birth_extra_tier1_zone = function() end,
     auto_equip_filters = function() end,
+    for_campaign = function() end,
+    register_callbacks = function() end,
 }
 
 config.settings.tome = {}
@@ -265,6 +287,7 @@ for i, v in ipairs(all_dlc) do
     -- hooks and overload are enabled and can hard-code needed
     -- superload modules.
     package.path = package.path..(';%s/overload/?.lua;%s/?.lua'):format(dlc, dlc)
+    table.insert(extra_load_prefixes, dlc..'/overload')
     class:setCurrentHookDir('/../'..dlc..'/hooks')
     old_loadfile(('%s/hooks/load.lua'):format(dlc))()
 
