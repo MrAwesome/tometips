@@ -12,7 +12,7 @@ TOME_GIT_URL := http://git.net-core.org/tome/t-engine4.git
 TOME_SRC ?= $(firstword $(wildcard ../t-engine4) t-engine4)
 export TOME_SRC
 
-RELEASE_VERSIONS := 1.4.9 1.5.9 1.6.0 1.7.6
+RELEASE_VERSIONS := 1.4.9 1.5.9 1.6.0 1.7.4 1.7.6
 VERSIONS := $(RELEASE_VERSIONS)
 
 # GitHub Pages output
