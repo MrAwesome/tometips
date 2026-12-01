@@ -9,9 +9,12 @@ cd $(dirname $0)/..
 
 trap "rm -rf master" ERR
 
+repo=${TOME_SRC:-t-engine4}
+repo=$(readlink -f "$repo")
+
 rm -rf master
 mkdir -p master
 while read src dst; do
-    ln -sv ../t-engine4/$src master/$dst
+    ln -sv "$repo/$src" master/$dst
 done < <(list_dirs)
 

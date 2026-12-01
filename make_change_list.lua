@@ -135,10 +135,31 @@ if from_version == '1.2.5' and to_version == '1.3.0' then
     ignore_talent_keys.use_speed = true
 end
 
+-- Some descriptions are built by iterating over a hash table, so the same
+-- content can appear in a different order between two runs.  Ignore order-only
+-- differences between top-level paragraphs.
+local function normalizeInfoText(s)
+    if type(s) ~= 'string' then return s end
+    local parts = {}
+    for part in s:gmatch('<p>.-</p>') do
+        parts[#parts + 1] = part
+    end
+    if #parts > 1 and table.concat(parts) == s then
+        table.sort(parts)
+        return table.concat(parts)
+    end
+    return s
+end
+
 function talentsMatch(from, to)
     for i = 1, #talent_keys do
-        if not ignore_talent_keys[talent_keys[i]] then
-            local lhs, rhs = from[talent_keys[i]], to[talent_keys[i]]
+        local key = talent_keys[i]
+        if not ignore_talent_keys[key] then
+            local lhs, rhs = from[key], to[key]
+            if key == 'info_text' then
+                lhs = normalizeInfoText(lhs)
+                rhs = normalizeInfoText(rhs)
+            end
             -- Minimal table support.  For now, we only need arrays.
             if type(lhs) == 'table' and type(rhs) == 'table' then
                 for j, v in ipairs(lhs) do

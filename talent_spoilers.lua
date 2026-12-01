@@ -4,6 +4,45 @@ json = require 'lib.json4lua.json.json'
 local Actor = require 'mod.class.Actor'
 local ActorTalents = require 'engine.interface.ActorTalents'
 
+-- Master can contain in-progress description bugs.  Fall back to the latest
+-- release description for any talent that raises an error while generating.
+local fallback_version = tip.version == 'master' and latest_version or nil
+local fallback_talents = {}
+
+local function getFallbackTalent(t, mastery)
+    if not fallback_version then return nil end
+
+    local category = t.type[1]:gsub('/.*', ''):gsub("[']", "_")
+    local key = category .. '-' .. tostring(mastery)
+    if fallback_talents[key] == nil then
+        local path = ('html/data/%s/talents.%s-%s.json'):format(fallback_version, category, tostring(mastery))
+        local f = io.open(path, 'r')
+        if f then
+            local data = json.decode(f:read('*all'))
+            f:close()
+            local by_id = {}
+            for _, group in ipairs(data) do
+                for _, talent in ipairs(group.talents or {}) do
+                    by_id[talent.id] = talent
+                end
+            end
+            fallback_talents[key] = by_id
+        else
+            fallback_talents[key] = false
+        end
+    end
+
+    return fallback_talents[key] and fallback_talents[key][t.id]
+end
+
+-- Master renamed these talent fields, but its info function still uses the
+-- old names.
+local last_stand = Actor.talents_def['T_LAST_STAND']
+if last_stand and last_stand.lifebonusAdd and not last_stand.lifeBonusAdd then
+    last_stand.lifeBonusAdd = last_stand.lifebonusAdd
+    last_stand.lifeBonusMult = last_stand.lifebonusMult
+end
+
 masteries = { 0.8, 1.0, 1.1, 1.2, 1.3, 1.5 }
 -- masteries = { 1.3 }
 
@@ -257,6 +296,14 @@ setmetatable(player, {
 player.level = nil
 player.max_life = nil
 player.life = nil
+
+-- Newer master builds call this accessor instead of reading the field.
+if tip.version == 'master' and not player.getLife then
+    player.getLife = function(self)
+        spoilers.used.life = true
+        return spoilers.active._life
+    end
+end
 
 player.getStat = function(self, stat, scale, raw, no_inc)
     spoilers.used.stat = spoilers.used.stat or {}
@@ -576,6 +623,8 @@ for i,mastery in ipairs(masteries) do
         end
 
         -- Beginning of info text.  This is a bit complicated.
+        local fallback_t = getFallbackTalent(t, mastery)
+        local used_fallback = false
         local info_text = {}
         spoilers.used = {}
         for i, v in ipairs(spoilers.all_active) do
@@ -588,9 +637,16 @@ for i,mastery in ipairs(masteries) do
                     -- instead of simply crashing with no context.
             if not status then
                 info_text[i] = 'Error while processing.'
-                print(("Error while processing %s:"):format(tid))
-                -- Hack: Reinvoke the t.info call for full error message, call stack, exit
-                t.info(player, t)
+                if fallback_t and fallback_t.info_text then
+                    if not used_fallback then
+                        print(("Using %s description for %s: %s"):format(fallback_version, tid, err))
+                    end
+                    used_fallback = true
+                else
+                    print(("Error while processing %s: %s"):format(tid, err))
+                    -- Hack: Reinvoke the t.info call for full error message, call stack, exit
+                    t.info(player, t)
+                end
             end
         end
         table.merge(spoilers.active, spoilers.default_active)
@@ -659,6 +715,9 @@ for i,mastery in ipairs(masteries) do
         t.info_text = t.info_text:gsub('#{normal}#', '</span></span>')
         t.info_text = t.info_text:gsub('#LAST#', '</span></span>')
         t.info_text = t.info_text:gsub('#([A-Z0-9_]+)#', tip.util.colorNameToSpan)
+
+        -- The fallback description is already fully processed HTML.
+        if used_fallback then t.info_text = fallback_t.info_text end
 
         -- Ending of info text.
 
