@@ -109,7 +109,10 @@ for race_k, race_v in pairs(races) do
         races_json[#races_json+1] = { name=subrace.display_name, desc=subrace_short_desc[subrace_v], href='races/'..race_v.short_name:lower()..'/'..subrace.short_name:lower() }
     end
 end
-table.sort(races_json, function(a, b) return a.name < b.name end)
+table.sort(races_json, function(a, b)
+    if a.name ~= b.name then return a.name < b.name end
+    return a.href < b.href
+end)
 local races_out = io.open(output_dir .. 'search.races.json', 'w')
 races_out:write(json.encode(races_json, {sort_keys=true}))
 races_out:close()

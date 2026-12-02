@@ -43,6 +43,11 @@ if last_stand and last_stand.lifebonusAdd and not last_stand.lifeBonusAdd then
     last_stand.lifeBonusMult = last_stand.lifebonusMult
 end
 
+-- LuaJIT seeds its string hashes randomly per process, so `pairs()` order can
+-- change between runs.  ToME's info functions iterate tables with `pairs()`, so
+-- use a sorted iterator while generating to keep descriptions and diffs stable.
+pairs = tip.util.sortedPairs
+
 masteries = { 0.8, 1.0, 1.1, 1.2, 1.3, 1.5 }
 -- masteries = { 1.3 }
 
@@ -863,7 +868,11 @@ for i,mastery in ipairs(masteries) do
     table.sort(talent_categories)
 
     for k, v in pairs(talents_by_category) do
-        table.sort(v, function(a, b) return a.name:upper() < b.name:upper() end)
+        table.sort(v, function(a, b)
+            local an, bn = a.name:upper(), b.name:upper()
+            if an ~= bn then return an < bn end
+            return a.type < b.type
+        end)
     end
 
     -- Output the data
@@ -901,8 +910,16 @@ for i,mastery in ipairs(masteries) do
                 end
             end
         end
-        table.sort(talents_types_json, function(a, b) return a.name < b.name end)
-        table.sort(talents_json, function(a, b) return a.name < b.name end)
+        table.sort(talents_types_json, function(a, b)
+            if a.name ~= b.name then return a.name < b.name end
+            if a.href ~= b.href then return a.href < b.href end
+            return (a.desc or '') < (b.desc or '')
+        end)
+        table.sort(talents_json, function(a, b)
+            if a.name ~= b.name then return a.name < b.name end
+            if a.href ~= b.href then return a.href < b.href end
+            return (a.desc or '') < (b.desc or '')
+        end)
         local talents_types_out = io.open(output_dir .. 'search.talents-types.json', 'w')
         local talents_out = io.open(output_dir .. 'search.talents.json', 'w')
         talents_types_out:write(json.encode(talents_types_json, {sort_keys=true}))

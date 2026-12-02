@@ -35,6 +35,39 @@ function tip.util.scandir(directory)
     return t
 end
 
+-- Keys have no natural order across types, so rank them by type and then by
+-- value.  Tables, functions, and userdata have no stable order; tostring()
+-- keeps the comparator consistent within a single process.
+local key_type_rank = { number = 1, string = 2, boolean = 3 }
+local function compareKeys(a, b)
+    local ta, tb = type(a), type(b)
+    if ta ~= tb then
+        local ra, rb = key_type_rank[ta] or 4, key_type_rank[tb] or 4
+        if ra ~= rb then return ra < rb end
+        return ta < tb
+    end
+    if ta == 'number' or ta == 'string' then return a < b end
+    if ta == 'boolean' then return (not a) and b end
+    return tostring(a) < tostring(b)
+end
+
+-- Replacement for pairs() that iterates keys in a deterministic order.
+--
+-- LuaJIT randomizes its string hash seed per process, so plain pairs() can
+-- return keys in a different order on every run.  Use this when generating
+-- output that should have stable ordering and diffs.
+function tip.util.sortedPairs(t)
+    local keys = {}
+    for k in next, t do keys[#keys + 1] = k end
+    table.sort(keys, compareKeys)
+    local i = 0
+    return function()
+        i = i + 1
+        local k = keys[i]
+        if k ~= nil then return k, t[k] end
+    end
+end
+
 -- Based on T-Engine's tstring:diffWith
 function tip.util.multiDiff(str, on_diff)
     local res = tstring{}

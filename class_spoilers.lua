@@ -155,7 +155,10 @@ for class_k, class_v in pairs(classes) do
         classes_json[#classes_json+1] = { name=subclass.display_name, desc=subclass_short_desc[subclass_v], href='classes/'..class_v.short_name:lower()..'/'..subclass.short_name:lower() }
     end
 end
-table.sort(classes_json, function(a, b) return a.name < b.name end)
+table.sort(classes_json, function(a, b)
+    if a.name ~= b.name then return a.name < b.name end
+    return a.href < b.href
+end)
 local classes_out = io.open(output_dir .. 'search.classes.json', 'w')
 classes_out:write(json.encode(classes_json, {sort_keys=true}))
 classes_out:close()

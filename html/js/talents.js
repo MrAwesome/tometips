@@ -103,13 +103,28 @@ function computeTokenLabels(oldTokens, newTokens) {
         for (j = newStart; j < newEnd; j++) newLabels[j] = 2;
     }
 
-    // Whitespace-only changes are not interesting.
+    // Merge whitespace between two changed tokens into the same changed run.
+    // This makes a changed phrase highlight as one block instead of separate
+    // words with unhighlighted gaps.
     for (i = 0; i < oldTokens.length; i++) {
         if (oldLabels[i] && /^\s+$/.test(oldTokens[i].text)) oldLabels[i] = 0;
     }
     for (j = 0; j < newTokens.length; j++) {
         if (newLabels[j] && /^\s+$/.test(newTokens[j].text)) newLabels[j] = 0;
     }
+    function includeInnerWhitespace(tokens, labels) {
+        for (var k = 0; k < tokens.length; k++) {
+            if (!/^\s+$/.test(tokens[k].text)) continue;
+            var p = k - 1, q = k + 1;
+            while (p >= 0 && /^\s+$/.test(tokens[p].text)) p--;
+            while (q < tokens.length && /^\s+$/.test(tokens[q].text)) q++;
+            if (p >= 0 && q < tokens.length && labels[p] && labels[p] == labels[q]) {
+                labels[k] = labels[p];
+            }
+        }
+    }
+    includeInnerWhitespace(oldTokens, oldLabels);
+    includeInnerWhitespace(newTokens, newLabels);
 
     return { old: oldLabels, new: newLabels };
 }
@@ -123,19 +138,13 @@ function tokenCharLabels(text, tokens, labels) {
     return result;
 }
 
-function applyTextLabels(root, labels, tagName) {
-    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null, false),
-        nodes = [], node, pos = 0, i, j, k;
+function applyTextLabels(segments, labels, tagName) {
+    var i, j, k;
 
-    while ((node = walker.nextNode())) {
-        nodes.push({ node: node, start: pos });
-        pos += node.nodeValue.length;
-    }
-
-    for (i = 0; i < nodes.length; i++) {
-        node = nodes[i].node;
-        var text = node.nodeValue,
-            start = nodes[i].start,
+    for (i = 0; i < segments.length; i++) {
+        var node = segments[i].node,
+            text = node.nodeValue,
+            start = segments[i].start,
             changed = false;
 
         for (j = 0; j < text.length; j++) {
@@ -163,17 +172,53 @@ function applyTextLabels(root, labels, tagName) {
     }
 }
 
+// Returns the text plus the DOM text nodes that produced it.  A newline is
+// inserted around block elements so words in adjacent paragraphs or lines are
+// not merged into a single diff token.
+function collectTextWithBoundaries(root) {
+    var text = '', segments = [];
+
+    function addBoundary() {
+        if (text.length && text.charAt(text.length - 1) != '\n') text += '\n';
+    }
+
+    function walk(node) {
+        for (var child = node.firstChild; child; child = child.nextSibling) {
+            if (child.nodeType == 3) {
+                if (!child.nodeValue.length) continue;
+                var start = text.length;
+                text += child.nodeValue;
+                segments.push({ node: child, start: start, end: text.length });
+            } else if (child.nodeType == 1) {
+                if (child.tagName == 'BR') {
+                    addBoundary();
+                    continue;
+                }
+                var block = /^(P|DIV|LI|DT|DD|TR|TD|TH|UL|OL|DL|TABLE|TBODY|THEAD|H[1-6])$/.test(child.tagName);
+                if (block) addBoundary();
+                walk(child);
+                if (block) addBoundary();
+            }
+        }
+    }
+
+    walk(root);
+    return { text: text, segments: segments };
+}
+
 function diffTextContent(oldRoot, newRoot) {
-    var oldText = oldRoot.textContent || '',
-        newText = newRoot.textContent || '';
+    var oldContent = collectTextWithBoundaries(oldRoot),
+        newContent = collectTextWithBoundaries(newRoot),
+        oldText = oldContent.text,
+        newText = newContent.text;
     if (oldText == newText) return;
 
     var oldTokens = tokenizeDiffText(oldText),
         newTokens = tokenizeDiffText(newText),
         labels = computeTokenLabels(oldTokens, newTokens);
 
-    applyTextLabels(oldRoot, tokenCharLabels(oldText, oldTokens, labels.old), 'del');
-    applyTextLabels(newRoot, tokenCharLabels(newText, newTokens, labels.new), 'ins');
+    applyTextLabels(oldContent.segments, tokenCharLabels(oldText, oldTokens, labels.old), 'del');
+    applyTextLabels(newContent.segments, tokenCharLabels(newText, newTokens, labels.new), 'ins');
 }
 
 function getDetailRows(dl) {
