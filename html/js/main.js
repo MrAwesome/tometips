@@ -73,39 +73,12 @@ function updateNav() {
 }
 
 
-/**True when the site uses the single-column, naturally scrolling layout. */
-function isMobileLayout()
-{
-    return window.matchMedia && window.matchMedia('(max-width: 991px)').matches;
-}
-
-/**Scrolls the active pane back to the top. */
-function scrollToTop()
-{
-    if (isMobileLayout()) {
-        window.scrollTo(0, 0);
-    } else {
-        $("#content-container").scrollTop(0);
-    }
-}
-
 function scrollToId()
 {
     var $hash = $(locationHashNoQuery().replace(/\//g, '\\/'));
     if ($hash.length) {
-        if (isMobileLayout()) {
-            // The mobile layout scrolls the document instead of the content pane.
-            window.scrollTo(0, Math.max(0, $hash.offset().top));
-        } else {
-            $("#content-container").scrollTop($("#content-container").scrollTop() + $hash.offset().top);
-        }
+        $("#content-container").scrollTop($("#content-container").scrollTop() + $hash.offset().top);
     }
-}
-
-function closeMobileNav()
-{
-    $("body").removeClass("mobile-nav-open");
-    $(".mobile-browse-toggle").attr("aria-expanded", "false");
 }
 
 function enableExpandCollapseAll()
@@ -689,7 +662,7 @@ function initializeRoutes() {
         changes_talents: crossroads.addRoute('changes/talents:?query:', function(query) {
             routes.talents.matched.dispatch(query);
 
-            scrollToTop();
+            $("#content-container").scrollTop(0);
             loadDataIfNeeded('changes.talents', function() {
                 document.title += ' - New in ' + getData().majorVersion;
                 $("#content").html(listChangesTalents(tome));
@@ -704,7 +677,7 @@ function initializeRoutes() {
             // FIXME: Remove duplication with changes_talents route
             routes.talents.matched.dispatch(query);
 
-            scrollToTop();
+            $("#content-container").scrollTop(0);
             loadDataIfNeeded('recent-changes.talents', function() {
                 document.title += ' - New in ' + getData().version;
                 $("#content").html(listRecentChangesTalents(tome));
@@ -733,7 +706,7 @@ function initializeRoutes() {
             routes.talents.matched.dispatch(query);
             document.title += ' - ' + toTitleCase(category);
 
-            scrollToTop();
+            $("#content-container").scrollTop(0);
             loadDataIfNeeded('talents.' + category, function() {
                 var this_nav = "#nav-" + category;
                 showCollapsed(this_nav);
@@ -791,7 +764,7 @@ function initializeRoutes() {
 
                 document.title += ' - ' + data.races.races_by_id[r].display_name;
 
-                scrollToTop();
+                $("#content-container").scrollTop(0);
 
                 var this_nav = "#nav-" + r;
                 showCollapsed(this_nav);
@@ -828,7 +801,7 @@ function initializeRoutes() {
                 routes.classes.matched.dispatch(query);
                 document.title += ' - ' + getData().classes.classes_by_id[cls].display_name;
 
-                scrollToTop();
+                $("#content-container").scrollTop(0);
 
                 var this_nav = "#nav-" + cls;
                 showCollapsed(this_nav);
@@ -848,10 +821,6 @@ function initializeRoutes() {
     };
 
     function parseHash(new_hash, old_hash) {
-        // On mobile the side navigation sits above the content, so hide it
-        // whenever we navigate to a new page.
-        closeMobileNav();
-
         if (!versions.redirectMasterToDefault()) {
             crossroads.parse(new_hash);
         }
@@ -984,14 +953,6 @@ $(function() {
     $(document).ajaxStop(function() { $("html").removeClass("wait"); });
 
     $("#side-nav-container .page-header").height($("#content-header").height());
-
-    // Toggle the mobile "Browse" navigation.
-    $("html").on("click", ".mobile-browse-toggle", function(e) {
-        e.preventDefault();
-        var open = !$("body").hasClass("mobile-nav-open");
-        $("body").toggleClass("mobile-nav-open", open);
-        $(this).attr("aria-expanded", open ? "true" : "false");
-    });
 
     // Clicking on a ".clickable" element triggers the <a> within it.
     $("html").on("click", ".clickable", function(e) {
