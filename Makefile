@@ -2,8 +2,8 @@ SHELL := /bin/bash
 
 LUA := luajit
 
-# The bundled Handlebars runtime is 4.0.6, so use a matching compiler.
-HANDLEBARS ?= npx --yes -p handlebars@4.0.6 handlebars
+# The bundled Handlebars runtime is 4.7.8, so use a matching compiler.
+HANDLEBARS ?= npx --yes -p handlebars@4.7.8 handlebars
 
 TOME_GIT_URL := http://git.net-core.org/tome/t-engine4.git
 
