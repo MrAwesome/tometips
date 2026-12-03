@@ -1733,10 +1733,19 @@ $(function() {
             return;
         }
         if ($toggle.length) {
+            var target = $toggle.attr("data-target");
+
+            // Clicking an already-expanded branch collapses it instead of
+            // navigating to the category, class, or race page.
+            if (target && $(target).hasClass("in")) {
+                e.preventDefault();
+                $(target).collapse("hide");
+                return;
+            }
+
             pending_mobile_nav_hash = ($link.attr("href") || "").replace(/\?.*/, "");
 
             // Expand the branch now; its children may still be loading.
-            var target = $toggle.attr("data-target");
             if (target) {
                 showCollapsed(target);
             }
