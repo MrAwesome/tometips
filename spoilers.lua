@@ -21,5 +21,6 @@ for _,version in ipairs(ordered_versions) do
   os.execute(lua..' class_spoilers.lua '..version)
   os.execute(lua..' race_spoilers.lua '..version)
   os.execute(lua..' talent_spoilers.lua '..version)
+  os.execute(lua..' browse_spoilers.lua '..version)
 end
 

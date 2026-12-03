@@ -15,8 +15,7 @@
         <link rel="stylesheet" href="css/normalize.css">
         <link rel="stylesheet" href="css/bootstrap.min.css">
 
-        <!--<link rel="stylesheet" href="css/font-awesome.min.css">-->
-        <link href="//maxcdn.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.min.css" rel="stylesheet">
+        <link rel="stylesheet" href="css/font-awesome.min.css">
 
         <link rel="stylesheet" href="css/main.css">
         <script src="js/vendor/modernizr-2.6.2.min.js"></script>
@@ -52,7 +51,11 @@
 
         <nav id="side-nav-container" aria-label="Browse">
             <div class="side-nav-header">
-                <span>Browse</span>
+                <ul class="nav nav-pills browse-tabs">
+                    <li><a data-base-href="#races">Races</a></li>
+                    <li><a data-base-href="#classes">Classes</a></li>
+                    <li><a data-base-href="#talents">Talents</a></li>
+                </ul>
                 <button type="button" class="side-nav-close close" aria-label="Close browse menu">&times;</button>
             </div>
             <div id="side-nav"></div>
@@ -62,16 +65,6 @@
         <div id="content-container">
             <div id="content-header" class="page-header">
                 <h1><a href="#">ToME Tips</a></h1>
-
-                <button type="button" class="mobile-browse-toggle btn btn-default btn-sm" aria-controls="side-nav" aria-expanded="false">
-                    <span class="fa fa-list"></span> Browse
-                </button>
-
-                <ul class="nav nav-pills">
-                    <li><a data-base-href="#races">Races</a></li>
-                    <li><a data-base-href="#classes">Classes</a></li>
-                    <li><a data-base-href="#talents">Talents</a></li>
-                </ul>
 
                 <div class="header-tools">
                     <input class="typeahead" type="text" placeholder="Search...">
@@ -95,6 +88,9 @@
                             <li><a class="dropdown-option option-img-size" data-img-size="64">Large icons</a></li>
                         </ul>
                     </span>
+                    <button type="button" class="mobile-browse-toggle btn btn-default btn-sm" aria-controls="side-nav" aria-expanded="false">
+                        <span class="fa fa-list"></span> Browse
+                    </button>
                 </div>
             </div>
 
@@ -219,7 +215,7 @@
                 <dd>Update for <a href="#talents?ver=1.2.1">version 1.2.1</a></dd>
 
                 <dt>May 13, 2014</dt>
-                <dd>Add the ability to customize icon sizes (under the <span class="glyphicon glyphicon-cog"></span> icon in the top right corner)</dd>
+                <dd>Add the ability to customize icon sizes (under the <span class="fa fa-cog"></span> icon in the top right corner)</dd>
 
                 <dt>May 19, 2014</dt>
                 <dd>Add talent requirements. Add a list of changes from one version to the next.</dd>

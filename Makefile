@@ -29,6 +29,7 @@ json-%: % html/js/templates.js html/js/partials.js
 	$(LUA) class_spoilers.lua $*
 	$(LUA) race_spoilers.lua $*
 	$(LUA) talent_spoilers.lua $*
+	$(LUA) browse_spoilers.lua $*
 
 html/js/partials.js: html/js/partials/*.handlebars
 	$(HANDLEBARS) --min --partial html/js/partials > $@
