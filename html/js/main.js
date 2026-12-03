@@ -73,12 +73,111 @@ function updateNav() {
 }
 
 
+function scrollToTop()
+{
+    window.scrollTo(0, 0);
+}
+
 function scrollToId()
 {
-    var $hash = $(locationHashNoQuery().replace(/\//g, '\\/'));
-    if ($hash.length) {
-        $("#content-container").scrollTop($("#content-container").scrollTop() + $hash.offset().top);
+    var id = locationHashNoQuery().replace(/^#/, '');
+    if (!id) return;
+
+    try {
+        id = decodeURIComponent(id);
+    } catch (e) {
+        // Use the raw hash if it isn't valid percent-encoding.
     }
+
+    var target = document.getElementById(id);
+    if (target && target.scrollIntoView) {
+        target.scrollIntoView();
+    }
+}
+
+var nav_state = { section: null, active: null, data_key: null };
+
+// Hash of a browse branch link whose navigation should leave the mobile
+// drawer open.  Leaf links always close it.
+var pending_mobile_nav_hash = null;
+
+/**Renders the browse navigation for a section from the current data.
+ *
+ * `active` identifies the branch to expand, for example
+ * { category: 'corruption' }, { cls: 'mage' }, or { race: 'human' }.
+ */
+function renderNav(section, active)
+{
+    active = active || {};
+
+    var $nav = $("#side-nav"),
+        data_key = versions.current + '-' + masteries.current,
+        rebuild = nav_state.section !== section ||
+            nav_state.data_key !== data_key ||
+            !$nav.children().length;
+
+    nav_state = { section: section || null, active: active, data_key: data_key };
+
+    if (!section || !getData()) {
+        $nav.empty();
+        return;
+    }
+
+    // Keep the existing nav DOM when only the active route changed.  Rebuilding
+    // it destroys open branches, which makes them flash closed and re-open.
+    if (rebuild) {
+        if (section === 'talents') {
+            $nav.html(Handlebars.templates.talent_by_type_nav(getData()));
+        } else if (section === 'classes') {
+            $nav.html(Handlebars.templates.class_nav(getData().classes));
+        } else if (section === 'races') {
+            $nav.html(Handlebars.templates.race_nav(getData().races));
+        } else {
+            $nav.empty();
+            return;
+        }
+    }
+
+    if (section === 'talents' && active.category) {
+        fillNavTalents(tome, active.category);
+        showCollapsed("#nav-" + toHtmlId(active.category));
+    } else if (section === 'classes' && active.cls) {
+        showCollapsed("#nav-" + toHtmlId(active.cls));
+    } else if (section === 'races' && active.race) {
+        showCollapsed("#nav-" + toHtmlId(active.race));
+    }
+
+    markActiveNav();
+}
+
+function markActiveNav()
+{
+    var hash = locationHashNoQuery(),
+        best = null,
+        best_length = -1;
+
+    $("#side-nav a").removeClass("active").each(function() {
+        var href = $(this).attr("href").replace(/\?.*/, "");
+        if (href === hash) {
+            best = $(this);
+            best_length = Infinity;
+            return false;
+        }
+        if (hash.indexOf(href + "/") === 0 && href.length > best_length) {
+            best = $(this);
+            best_length = href.length;
+        }
+    });
+
+    if (best) {
+        best.addClass("active");
+    }
+}
+
+function closeMobileNav()
+{
+    $("body").removeClass("mobile-nav-open");
+    $(".mobile-browse-toggle").attr("aria-expanded", "false");
 }
 
 function enableExpandCollapseAll()
@@ -112,56 +211,6 @@ function showCollapsed(html_id, disable_transitions)
     // for us (unless, presumably, we use data-parent for full-blown accordion
     // behavior, and I don't really want to do that).
     $("[data-target=" + html_id + "]").removeClass('collapsed');
-}
-
-/**Gets the HTML IDs of currently expanded collapsed items. */
-function getExpandedIds()
-{
-    return $.map($(".collapse.in"), function(n, i) {
-        return n.id;
-    });
-}
-
-function expandIds(id_list, disable_transitions)
-{
-    for (var i = 0; i < id_list.length; i++) {
-        showCollapsed(id_list[i], disable_transitions);
-    }
-}
-
-// List of collapsible IDs which are currently expanded, so that we can
-// maintain expanded/collapsed state when switching versions.
-var prev_expanded = null;
-
-function updateFinished() {
-    if (prev_expanded) {
-        expandIds(prev_expanded, true);
-        prev_expanded = null;
-    }
-}
-
-function makeStickyHeader($header, $container)
-{
-    var header_top = $header.children('h1').offset().top;
-
-    // Making the header sticky (fixed/absolute position) removes it from
-    // layout, causing content to jump up.  To prevent this, create an empty
-    // placeholder div that takes up the same space as the non-sticky
-    // header.
-    var $placeholder = $("<div class='sticky-placeholder'></div>").hide().css('height', $header.outerHeight(true) + 'px').insertAfter($header);
-
-    $container.scroll(function() {
-        if ($container.scrollTop() > header_top) {
-            // Standard approach to sticky header is position: fixed.
-            // That's hard to make work with our two-column, padding/margin
-            // design, so manually set positioning instead.
-            $header.addClass('sticky').css('top', $container.scrollTop() + 'px');
-            $placeholder.show();
-        } else {
-            $header.removeClass('sticky').css('top', '');
-            $placeholder.hide();
-        }
-    });
 }
 
 var options = {
@@ -460,20 +509,10 @@ var typeahead = (function() {
 var versions = (function() {
     var $_dropdown;
 
-    // List of collapsible IDs which are currently expanded, so that we can
-    // maintain expanded/collapsed state when switching versions.
-
     function onChange() {
         $_dropdown.val(versions.current);
 
-        // Hack: If version changes, then save what IDs are expanded so
-        // we can restore their state after we recreate them for the
-        // new version, and also assume that the side nav needs to be
-        // refreshed.  (This is a hack because it ties the versions
-        // module too closely to our DOM organization.)
-        prev_expanded = getExpandedIds();
-        $("#side-nav").html("");
-
+        // The route will re-render the navigation for the new version.
         updateNav();
         typeahead.update(versions.current);
     }
@@ -567,9 +606,7 @@ var masteries = (function() {
     function onChange() {
         $_dropdown.val(masteries.current);
 
-        prev_expanded = getExpandedIds();
-        $("#side-nav").html("");
-
+        // The route will re-render the navigation for the new mastery.
         updateNav();
     }
 
@@ -638,10 +675,72 @@ var masteries = (function() {
 }());
 
 var routes,
-    load_nav_data_handler,
     base_title = document.title;
 
 function initializeRoutes() {
+    function showTalentCategory(category, query, talent_id) {
+        versions.update(query);
+        document.title = base_title + ' - Talents - ' + toTitleCase(category);
+        setActiveNav("#talents");
+        scrollToTop();
+
+        loadDataIfNeeded('talents.' + category, function() {
+            renderNav('talents', { category: category });
+            $("#content").html(listTalents(tome, category));
+
+            if (talent_id) {
+                showCollapsed("#collapse-" + toHtmlId(talent_id), true);
+            }
+
+            // Manually initialize .collapse; if we don't, then the first
+            // click on Hide All will actually expand all.
+            // See https://github.com/twbs/bootstrap/issues/5859
+            $(".talent-details.collapse").collapse({toggle: false});
+
+            enableTalentTooltips();
+            scrollToId();
+            fillTalentAvailability(tome, category);
+        });
+    }
+
+    function showRace(r, query) {
+        versions.update(query);
+        setActiveNav("#races");
+        scrollToTop();
+
+        loadRacesIfNeeded(function() {
+            var data = getData();
+            renderNav('races', { race: r });
+
+            if (!data.races.races_by_id[r]) {
+                handleUnknownRace(tome, r);
+                return;
+            }
+
+            document.title = base_title + ' - Races - ' +
+                data.races.races_by_id[r].display_name;
+
+            $("#content").html(listRaces(tome, r));
+            scrollToId();
+        });
+    }
+
+    function showClass(cls, query) {
+        versions.update(query);
+        setActiveNav("#classes");
+        scrollToTop();
+
+        loadClassesIfNeeded(function() {
+            renderNav('classes', { cls: cls });
+            document.title = base_title + ' - Classes - ' +
+                getData().classes.classes_by_id[cls].display_name;
+
+            $("#content").html(listClasses(tome, cls));
+            scrollToId();
+            fillClassTalents(tome, cls);
+        });
+    }
+
     routes = {
 
         // Default route.
@@ -651,7 +750,12 @@ function initializeRoutes() {
             setActiveNav();
 
             $("#content").html($("#news").html());
-            $("#side-nav").html('');
+
+            // The home page has no section of its own, so show the Talents tree
+            // as the default Browse content.
+            loadDataIfNeeded('', function() {
+                renderNav('talents');
+            });
         }),
 
         // Updates for previous versions of the site.
@@ -660,31 +764,43 @@ function initializeRoutes() {
         }),
 
         changes_talents: crossroads.addRoute('changes/talents:?query:', function(query) {
-            routes.talents.matched.dispatch(query);
+            versions.update(query);
+            setActiveNav("#talents");
+            scrollToTop();
 
-            $("#content-container").scrollTop(0);
-            loadDataIfNeeded('changes.talents', function() {
-                document.title += ' - New in ' + getData().majorVersion;
-                $("#content").html(listChangesTalents(tome));
-                highlightTalentChanges();
+            loadDataIfNeeded('', function() {
+                renderNav('talents');
+                $("#content").html($("#news").html());
 
-                enableTalentTooltips();
-                updateFinished();
+                loadDataIfNeeded('changes.talents', function() {
+                    document.title = base_title + ' - Talents - New in ' +
+                        getData().majorVersion;
+                    $("#content").html(listChangesTalents(tome));
+                    highlightTalentChanges();
+
+                    enableTalentTooltips();
+                });
             });
         }),
 
         recent_changes_talents: crossroads.addRoute('recent-changes/talents:?query:', function(query) {
             // FIXME: Remove duplication with changes_talents route
-            routes.talents.matched.dispatch(query);
+            versions.update(query);
+            setActiveNav("#talents");
+            scrollToTop();
 
-            $("#content-container").scrollTop(0);
-            loadDataIfNeeded('recent-changes.talents', function() {
-                document.title += ' - New in ' + getData().version;
-                $("#content").html(listRecentChangesTalents(tome));
-                highlightTalentChanges();
+            loadDataIfNeeded('', function() {
+                renderNav('talents');
+                $("#content").html($("#news").html());
 
-                enableTalentTooltips();
-                updateFinished();
+                loadDataIfNeeded('recent-changes.talents', function() {
+                    document.title = base_title + ' - Talents - New in ' +
+                        getData().version;
+                    $("#content").html(listRecentChangesTalents(tome));
+                    highlightTalentChanges();
+
+                    enableTalentTooltips();
+                });
             });
         }),
 
@@ -693,87 +809,37 @@ function initializeRoutes() {
             document.title = base_title + ' - Talents';
             setActiveNav("#talents");
 
-            if (!$("#nav-talents").length) {
-                loadDataIfNeeded('', function() {
-                    $("#side-nav").html(navTalents(tome));
-                    load_nav_data_handler = loadNavTalents;
-                    $("#content").html($("#news").html());
-                });
-            }
-        }),
-
-        talents_category: crossroads.addRoute("talents/{category}:?query:", function(category, query) {
-            routes.talents.matched.dispatch(query);
-            document.title += ' - ' + toTitleCase(category);
-
-            $("#content-container").scrollTop(0);
-            loadDataIfNeeded('talents.' + category, function() {
-                var this_nav = "#nav-" + category;
-                showCollapsed(this_nav);
-
-                fillNavTalents(tome, category);
-                $("#content").html(listTalents(tome, category));
-                scrollToId();
-
-                // Manually initialize .collapse; if we don't, then the first
-                // click on Hide All will actually expand all.
-                // See https://github.com/twbs/bootstrap/issues/5859
-                $(".talent-details.collapse").collapse({toggle: false});
-
-                enableTalentTooltips();
-
-                fillTalentAvailability(tome, category);
-                updateFinished();
+            loadDataIfNeeded('', function() {
+                renderNav('talents');
+                $("#content").html($("#news").html());
             });
         }),
 
+        talents_category: crossroads.addRoute("talents/{category}:?query:", function(category, query) {
+            showTalentCategory(category, query);
+        }),
+
         talents_category_type: crossroads.addRoute("talents/{category}/{type}:?query:", function(category, type, query) {
-            routes.talents_category.matched.dispatch(category, query);
+            showTalentCategory(category, query);
         }),
 
         talents_category_type_id: crossroads.addRoute("talents/{category}/{type}/{talent_id}:?query:", function(category, type, talent_id, query) {
-            // TODO: scrollToId not yet working for talent_id links, and talent_id links aren't yet published
-            routes.talents_category.matched.dispatch(category, query);
+            showTalentCategory(category, query, talent_id);
         }),
 
         races: crossroads.addRoute('races:?query:', function(query) {
             versions.update(query);
-            document.title += ' - Races';
+            document.title = base_title + ' - Races';
             setActiveNav("#races");
 
-            if (!$("#nav-races").length) {
-                loadRacesIfNeeded(function() {
-                    $("#side-nav").html(navRaces(tome));
-                    load_nav_data_handler = false;
-                    $("#content").html($("#news").html());
-                });
-            }
+            loadRacesIfNeeded(function() {
+                renderNav('races');
+                $("#content").html($("#news").html());
+            });
         }),
 
         races_race: crossroads.addRoute("races/{r}:?query:", function(r, query) {
-            versions.update(query);
-
-            loadRacesIfNeeded(function() {
-                routes.races.matched.dispatch(query);
-
-                var data = getData();
-                if (!data.races.races_by_id[r]) {
-                    handleUnknownRace(tome, r);
-                    return;
-                }
-
-                document.title += ' - ' + data.races.races_by_id[r].display_name;
-
-                $("#content-container").scrollTop(0);
-
-                var this_nav = "#nav-" + r;
-                showCollapsed(this_nav);
-
-                $("#content").html(listRaces(tome, r));
-                scrollToId();
-
-                updateFinished();
-            });
+            showRace(r, query);
         }),
 
         races_race_subrace: crossroads.addRoute("races/{r}/{subrace}:?query:", function(r, subrace, query) {
@@ -782,37 +848,17 @@ function initializeRoutes() {
 
         classes: crossroads.addRoute('classes:?query:', function(query) {
             versions.update(query);
-            document.title += ' - Classes';
+            document.title = base_title + ' - Classes';
             setActiveNav("#classes");
 
-            if (!$("#nav-classes").length) {
-                loadClassesIfNeeded(function() {
-                    $("#side-nav").html(navClasses(tome));
-                    load_nav_data_handler = false;
-                    $("#content").html($("#news").html());
-                });
-            }
+            loadClassesIfNeeded(function() {
+                renderNav('classes');
+                $("#content").html($("#news").html());
+            });
         }),
 
         classes_class: crossroads.addRoute("classes/{cls}:?query:", function(cls, query) {
-            versions.update(query);
-
-            loadClassesIfNeeded(function() {
-                routes.classes.matched.dispatch(query);
-                document.title += ' - ' + getData().classes.classes_by_id[cls].display_name;
-
-                $("#content-container").scrollTop(0);
-
-                var this_nav = "#nav-" + cls;
-                showCollapsed(this_nav);
-
-                $("#content").html(listClasses(tome, cls));
-                scrollToId();
-
-                fillClassTalents(tome, cls);
-
-                updateFinished();
-            });
+            showClass(cls, query);
         }),
 
         classes_class_subclass: crossroads.addRoute("classes/{cls}/{subclass}:?query:", function(cls, subclass, query) {
@@ -821,6 +867,16 @@ function initializeRoutes() {
     };
 
     function parseHash(new_hash, old_hash) {
+        // Keep the mobile drawer open when its own branch link was clicked.
+        // Leaf links and all other navigation close it.
+        var keep_mobile_nav_open = pending_mobile_nav_hash &&
+            pending_mobile_nav_hash === locationHashNoQuery();
+
+        pending_mobile_nav_hash = null;
+        if (!keep_mobile_nav_open) {
+            closeMobileNav();
+        }
+
         if (!versions.redirectMasterToDefault()) {
             crossroads.parse(new_hash);
         }
@@ -845,11 +901,6 @@ function loadData(data_file, success) {
     }).success(success);
     // FIXME: Error handling
 }
-
-/**Handler for expanding nav items. Takes a jQuery element that's being
- * expanded and does any on-demand loading of the data for that nav item.
- */
-load_nav_data_handler = false;
 
 // In-progress top-level ("tome") loads, keyed by version and mastery.  Several
 // routes can ask for data before the first request has completed; sharing the
@@ -952,8 +1003,6 @@ $(function() {
     $(document).ajaxStart(function() { $("html").addClass("wait"); });
     $(document).ajaxStop(function() { $("html").removeClass("wait"); });
 
-    $("#side-nav-container .page-header").height($("#content-header").height());
-
     // Clicking on a ".clickable" element triggers the <a> within it.
     $("html").on("click", ".clickable", function(e) {
         if (e.target.nodeName == 'A') {
@@ -965,22 +1014,64 @@ $(function() {
         $(this).find('a').click();
     });
 
+    // Mobile browse panel.
+    $("html").on("click", ".mobile-browse-toggle", function(e) {
+        e.preventDefault();
+        var open = !$("body").hasClass("mobile-nav-open");
+        $("body").toggleClass("mobile-nav-open", open);
+        $(this).attr("aria-expanded", open ? "true" : "false");
+    });
+
+    $("#side-nav-container").on("click", ".side-nav-close", closeMobileNav);
+    $("#nav-backdrop").on("click", closeMobileNav);
+    $(document).on("keydown", function(e) {
+        if (e.key === "Escape") {
+            closeMobileNav();
+        }
+    });
+
     // Hack: Clicking the expand / collapse within an <a> doesn't trigger the <a>.
     $("#side-nav").on("click", ".dropdown", function(e) {
         e.preventDefault();
     });
 
-    $("#side-nav").on("shown.bs.collapse", ".collapse", function(e) {
-        if (load_nav_data_handler) {
-            load_nav_data_handler($(this));
+    // Browse branch links (categories, classes, races) should navigate behind
+    // the mobile drawer instead of dismissing it.  Leaf links still dismiss it.
+    $("#side-nav").on("click", "a", function(e) {
+        var $link = $(this);
+
+        pending_mobile_nav_hash = null;
+        if ($(e.target).closest("[data-toggle='collapse']").length) {
+            return;
         }
+        if ($link.find("[data-toggle='collapse']").length) {
+            pending_mobile_nav_hash = ($link.attr("href") || "").replace(/\?.*/, "");
+        }
+    });
+
+    // Talent categories are loaded on demand the first time they're expanded.
+    $("#side-nav").on("shown.bs.collapse", ".collapse", function(e) {
+        if (nav_state.section !== 'talents') {
+            return;
+        }
+
+        var category = this.id.replace(/^nav-/, ''),
+            talents = getData() && getData().talents;
+
+        if (talents && talents[category]) {
+            return;
+        }
+
+        loadDataIfNeeded('talents.' + category, function() {
+            fillNavTalents(tome, category);
+            markActiveNav();
+        });
     });
 
     $("html").on("error", "img", function() {
         $(this).hide();
     });
 
-    makeStickyHeader($("#content-header"), $("#content-container"));
     enableExpandCollapseAll();
     versions.init($(".ver-dropdown"), $(".ver-dropdown-container"));
     masteries.init($(".mastery-dropdown"), $(".mastery-dropdown-container"));

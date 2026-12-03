@@ -906,7 +906,8 @@ for i,mastery in ipairs(masteries) do
                 local type_name = cat_k .. '/' .. type_v.name
                 talents_types_json[#talents_types_json+1] = { name=type_name, desc=type_v.description, href='talents/'..type_v.type }
                 for talent_i, talent_v in ipairs(type_v.talents) do
-                    talents_json[#talents_json+1] = { name=talent_v.name, desc=("%s %i"):format(talent_v.type[1], talent_v.type[2]), href='talents/'..talent_v.type[1] }
+                    local talent_href_id = talent_v.id:lower():gsub("[':]", "_", 1)
+                    talents_json[#talents_json+1] = { name=talent_v.name, desc=("%s %i"):format(talent_v.type[1], talent_v.type[2]), href='talents/'..talent_v.type[1]..'/'..talent_href_id }
                 end
             end
         end
