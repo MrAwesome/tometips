@@ -196,8 +196,6 @@ function renderNav(section, active)
             nav_state.data_key !== data_key ||
             !$nav.children().length;
 
-    nav_state = { section: section || null, active: active, data_key: data_key };
-
     if (!section || !getData()) {
         $nav.empty();
         return;
@@ -209,6 +207,11 @@ function renderNav(section, active)
         });
         return;
     }
+
+    // Only record the new state once we have the data needed to render.
+    // Recording it before the browse data loads made the retry think the nav
+    // was already up to date, leaving the previous version's tree on screen.
+    nav_state = { section: section || null, active: active, data_key: data_key };
 
     // Keep the existing nav DOM when only the active route changed.  Rebuilding
     // it destroys open branches, which makes them flash closed and re-open.
