@@ -347,6 +347,35 @@ function indexByHtmlId(obj, property) {
     return _.object(_.map(obj, function(elem) { return [ toHtmlId(elem[property]), elem ]; }));
 }
 
+/**Copies text to the clipboard, with a fallback for non-secure contexts. */
+function copyTextToClipboard(text, onDone) {
+    function fallback() {
+        var $textarea = $('<textarea>').val(text).css({
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            opacity: 0
+        });
+        $('body').append($textarea);
+        $textarea[0].select();
+        try {
+            document.execCommand('copy');
+        } catch (e) {
+            // Nothing else to try.
+        }
+        $textarea.remove();
+        if (onDone) {
+            onDone();
+        }
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(onDone, fallback);
+    } else {
+        fallback();
+    }
+}
+
 /**Marks up inline links to the ToME wiki */
 function markupHintLinks() {
     $('.hint-link[target!=_blank]').append(' <span class="fa fa-external-link"></span>')
@@ -1636,6 +1665,24 @@ $(function() {
     // See http://stackoverflow.com/a/10801889/25507
     $(document).ajaxStart(function() { $("html").addClass("wait"); });
     $(document).ajaxStop(function() { $("html").removeClass("wait"); });
+
+    // DLC source files aren't in the mirror repository, so copy their path
+    // inside the DLC's data directory instead of linking to them.
+    $("html").on("click", ".copy-dlc-filename", function(e) {
+        e.preventDefault();
+        var $link = $(this),
+            filename = $link.attr("data-filename");
+        if (!filename) {
+            return;
+        }
+        copyTextToClipboard(filename, function() {
+            var original = $link.text();
+            $link.text("copied!");
+            window.setTimeout(function() {
+                $link.text(original);
+            }, 1000);
+        });
+    });
 
     // Clicking on a ".clickable" element triggers the <a> within it.
     $("html").on("click", ".clickable", function(e) {

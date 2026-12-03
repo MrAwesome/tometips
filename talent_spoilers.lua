@@ -820,6 +820,7 @@ for i,mastery in ipairs(masteries) do
         local d = t.old_info and debug.getinfo(t.old_info) or tip.util.getinfo_upvalue(t.info, 'info')
         if d then
             t.source_code = tip.util.resolveSource(d)
+            t.dlc_source_filename = tip.util.dlcSourceFilename(t.source_code)
         end
 
         talents_def_out[tid] = t

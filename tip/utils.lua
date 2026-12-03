@@ -114,6 +114,16 @@ function tip.util.resolveSource(dbginfo)
     end
 end
 
+-- DLC source files are loaded from "data-<dlc>/..." directories.  Return the
+-- equivalent path inside the DLC's data directory, or nil for non-DLC sources.
+function tip.util.dlcSourceFilename(source_code)
+    local path = source_code and source_code[1]
+    if not path then return end
+
+    local relative = path:match('^data%-[^/]+/(.+)$')
+    if relative then return 'data/' .. relative end
+end
+
 function tip.util.logError(s)
     io.stderr:write((spoilers.active.talent_id or "unknown") .. ': ' .. s .. '\n')
 end
